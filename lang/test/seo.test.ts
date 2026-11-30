@@ -1,4 +1,4 @@
-// For search engines: <Canonical> and <Robots> in a page's head, sitemaps (export … format sitemap
+// For search engines: <Canonical>, <Robots> and <Status> in a page's head, sitemaps (export … format sitemap
 // and sitemap_index) and the robots.txt the runtime serves when the app has none. A sitemap runs
 // its view as whoever asks, so a crawler (signed out) never sees a private row.
 //   node lang/test/seo.test.ts
@@ -48,6 +48,16 @@ screen book_edit(book: Book) {
   <Robots>noindex</Robots>
   <Fill name=main><h1>Editing</h1></Fill>
 }
+// a book by its slug, or the page saying there's none (a 404, with the site around it)
+screen book_named(slug: Text) {
+  route "/named/:slug"
+  layout page
+  require public
+  {let b = first_or_none(Book where .slug == slug order by .id)}
+  <Title>{slug}</Title>
+  <Status>{if b == none { "404" } else { "" }}</Status>
+  <Fill name=main>{if b != none { <h1>{b.title}</h1> } else { <h1>No book called {slug}</h1> }}</Fill>
+}
 `;
 const SPEC = BASE + `
 export books_map { route "/sitemaps/books.xml"  format sitemap  of books() as b
@@ -63,6 +73,7 @@ ok("a sitemap's columns are url and changed", errors(BASE + `export x { route "/
 ok("a sitemap needs a url", errors(BASE + `export x { route "/x.xml"  format sitemap  of books()  changed: .updated }`).some((f) => f.code === "EXPORT_COLUMN"));
 ok("ShareImage in a top-level {if} too", errors(BASE.replace("  <ShareImage>/assets/cover.png</ShareImage>", "  {if book.public { <ShareImage>/assets/cover.png</ShareImage> }}")).some((f) => f.code === "UI_HEAD_IN_IF"));
 ok("a head element in a top-level {if} is refused, not dropped", errors(BASE.replace("  <Canonical>{url_of(book_screen(book))}</Canonical>", "  {if book.public { <Canonical>{url_of(book_screen(book))}</Canonical> }}")).some((f) => f.code === "UI_HEAD_IN_IF"));
+ok("Status in a top-level {if} too", errors(BASE.replace(`  <Status>{if b == none { "404" } else { "" }}</Status>`, `  {if b == none { <Status>404</Status> }}`)).some((f) => f.code === "UI_HEAD_IN_IF"));
 ok("no private field in a sitemap", errors(BASE + `export x { route "/x.xml"  format sitemap  of books()  url: .secret }`).some((f) => f.code === "PRIVATE_FIELD"));
 
 const dir = mkdtempSync(join(tmpdir(), "seo-"));
@@ -89,6 +100,14 @@ try {
   ok("/favicon.ico is the app's", ico.status === 200 && (await ico.text()) === "ico");
   const edit = await (await get("/books/a/edit")).text();
   ok("<Robots>noindex</Robots>", edit.includes(`<meta name="robots" content="noindex">`), edit.slice(0, 900));
+
+  for (const n of [1, 2]) { // the second asks again: a 404 isn't kept and sent as 200
+    const nf = await get("/named/nope");
+    const nb = await nf.text();
+    ok(`<Status>404</Status>: a 404, the page around it shown (${n})`, nf.status === 404 && /<h1>No book called (<!--[^>]*-->)?nope/.test(nb) && nb.includes("<title>"), { status: nf.status, body: nb.slice(0, 600) });
+    const f = await get("/named/a");
+    ok(`an empty <Status> is 200 (${n})`, f.status === 200 && /<h1>(<!--[^>]*-->)?A &amp; B/.test(await f.text()), f.status);
+  }
 
   const sm = await get("/sitemaps/books.xml");
   const xml = await sm.text();

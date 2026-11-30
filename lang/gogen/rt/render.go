@@ -79,6 +79,7 @@ type RCtx struct {
 	Description string // <Description>: the page's <meta name="description">, for search engines and link previews
 	Canonical   string // <Canonical>: the page's one address for search engines (a path: made absolute with --base-url)
 	Robots      string // <Robots>: the page's <meta name="robots">, as "noindex"
+	Status      string // <Status>: the page's HTTP status, as "404"; empty is 200
 	ShareImage  string // <ShareImage>: the picture a shared link shows (og:image; a path: made absolute with --base-url)
 	P     *page
 	sv    *Server
@@ -735,6 +736,14 @@ func autolink(s string) string {
 
 // ---- screens
 
+// pageStatus is a <Status>'s code: a number from 200 to 599, or 200 (empty, or anything else)
+func pageStatus(s string) int {
+	if n, err := strconv.Atoi(strings.TrimSpace(s)); err == nil && n >= 200 && n <= 599 {
+		return n
+	}
+	return 200
+}
+
 func (sv *Server) renderScreen(d *Screen, params map[string]Val, who Who, req *HTTPReq, flash string) (page *bytes.Buffer, redirect string) {
 	rc := &RCtx{Vars: params, Who: who, Req: req, P: newPage(), sv: sv}
 	rc.P.screen = d
@@ -755,6 +764,7 @@ func (sv *Server) renderScreen(d *Screen, params map[string]Val, who Who, req *H
 	if to := d.Render(sv, rc); to != "" {
 		return nil, to
 	}
+	req.pageStatus = pageStatus(rc.Status)
 	customCSS := ""
 	if e := sv.UI.Theme["custom"]; e != nil {
 		customCSS = Plain(rc.ev(e))
