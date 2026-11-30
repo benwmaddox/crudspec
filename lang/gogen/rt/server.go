@@ -96,6 +96,7 @@ type HTTPReq struct {
 	segs                       []pageSeg // the page's cached fragments, where they are in it (gzip.go)
 	pageKey                    string     // its key in the page cache, when its page may be kept (pagecache.go)
 	pageV                      int64      // the data version its page was rendered from
+	pageStatus                 int        // its page's HTTP status (<Status>): 200 unless the screen said
 	pageCheck                  *pageEntry // --check-cache: the kept page this fresh one must equal
 	pageCookies                []string   // the cookies its page sets (kept with it)
 	cacheHit                   bool       // its page came from the page cache
@@ -840,7 +841,12 @@ func (sv *Server) handle(w http.ResponseWriter, hr *http.Request, r *HTTPReq) {
 	} else if sv.CDNCache > 0 { // with a CDN in front, said outright: this one is no one else's
 		w.Header().Set("Cache-Control", "private, no-cache")
 	}
-	if r.pageKey != "" && !r.Sess.clockRead && !r.Sess.visitorRead {
+	code := r.pageStatus
+	if code == 0 {
+		code = 200
+	}
+	// only a 200 is kept: the cache sends what it keeps as 200
+	if code == 200 && r.pageKey != "" && !r.Sess.clockRead && !r.Sess.visitorRead {
 		body, gz := encodeBody(r, page.Bytes(), r.segs)
 		if r.pageCheck != nil {
 			checkPage(r.pageCheck, body, r.Path)
@@ -848,7 +854,7 @@ func (sv *Server) handle(w http.ResponseWriter, hr *http.Request, r *HTTPReq) {
 		sv.Pages.put(r.pageKey, r.pageV, body, gz, r.pageCookies, r.Sess.PageReads)
 		writeEncoded(w, 200, body, gz)
 	} else {
-		writeBody(w, r, 200, page.Bytes(), r.segs)
+		writeBody(w, r, code, page.Bytes(), r.segs)
 	}
 	r.segs = nil
 	PutBuf(page)

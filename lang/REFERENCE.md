@@ -233,6 +233,13 @@ What search engines may do with the page: its <meta name="robots">, as "noindex"
 - **Head:** its text as content: raw text and `{expression}`, as `<Title>{n} items left</Title>` (spaces and line breaks show as one space; write `{"{"}`, `{"}"}` and `{"<"}` for those characters).
 - **Children:** no.
 
+### `<Status>`
+
+The page's HTTP status, as 404 for a "no such page" page that still shows the site around it (a search engine then drops the address); empty or 200 is 200. A page with another status isn't kept in the page cache.
+
+- **Head:** its text as content: raw text and `{expression}`, as `<Title>{n} items left</Title>` (spaces and line breaks show as one space; write `{"{"}`, `{"}"}` and `{"<"}` for those characters).
+- **Children:** no.
+
 ### `<Slot>`
 
 A place something goes: in a layout, where a screen's part goes (named); in a component, where what its user writes between its tags goes (named, or none for everything but the fills).
